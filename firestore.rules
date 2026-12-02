@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userRole() {
+      return isSignedIn()
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : null;
+    }
+
+    function isAdmin() {
+      return userRole() == 'admin';
+    }
+
+    function isCrew() {
+      return userRole() in ['driver', 'conductor', 'admin'];
+    }
+
+    // Users collection: users can read their own profile; admins can read/write all
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isSignedIn() && request.auth.uid == userId
+        && request.resource.data.role == 'passenger';
+      allow update: if isAdmin()
+        || (isSignedIn() && request.auth.uid == userId
+            && request.resource.data.role == resource.data.role);
+      allow delete: if isAdmin();
+    }
+
+    // Public transit directory (routes, stops, buses) readable by passengers; writable by admin/crew
+    match /routes/{routeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /stops/{stopId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /buses/{busId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isCrew()
+            && request.resource.data.currentPassengers >= 0
+            && request.resource.data.currentPassengers <= resource.data.capacity);
+    }
+
+    // Live bus GPS coordinates
+    match /busLocations/{busId} {
+      allow read: if true;
+      allow write: if isCrew();
+    }
+
+    // Trips collection
+    match /trips/{tripId} {
+      allow read: if isSignedIn();
+      allow create, update: if isCrew();
+      allow delete: if isAdmin();
+    }
+
+    // Passenger boarding / exiting audit log
+    match /passengerUpdates/{updateId} {
+      allow read: if isSignedIn();
+      allow create: if isCrew();
+      allow update, delete: if isAdmin();
+    }
+  }
+}

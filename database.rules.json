@@ -1,0 +1,17 @@
+{
+  "rules": {
+    "liveLocations": {
+      ".read": true,
+      "$busId": {
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'driver' || root.child('roles').child(auth.uid).val() === 'conductor' || root.child('roles').child(auth.uid).val() === 'admin')"
+      }
+    },
+    "liveCounts": {
+      ".read": true,
+      "$busId": {
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'driver' || root.child('roles').child(auth.uid).val() === 'conductor' || root.child('roles').child(auth.uid).val() === 'admin')",
+        ".validate": "newData.child('currentPassengers').isNumber() && newData.child('currentPassengers').val() >= 0"
+      }
+    }
+  }
+}
